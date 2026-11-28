@@ -1121,7 +1121,9 @@ class Cycle: # should be valid for both rankine and brayton
         self.preCompStates.make_consistent(True)
         fuel = (self.postTurbStates.h[-1] - self.addedFuelInitialEnthalpy) * self.addedFuelMassFrac * self.turbineMassRatios[-1]
         air = (self.postTurbStates.h[-1] - self.preCompStates.h[0]) * (1 - self.addedFuelMassFrac) * self.turbineMassRatios[-1]
-        feedwater = (self.closedFeedwaterExitEnthalpy - self.preCompStates.h[0]) * self.closedFeedwaterMassRatio
+        feedwater = 0
+        if self.closedFeedwaterMassRatio != 0:
+            feedwater = (self.postTurbStates.h[self.closedFeedwaterTurbineIndex] - self.preCompStates.h[0]) * self.closedFeedwaterMassRatio
         
         return fuel + air + feedwater
 
@@ -1140,7 +1142,7 @@ class Cycle: # should be valid for both rankine and brayton
         else:
             self.heatingStates.make_consistent(True)
             self.preTurbStates.make_consistent(True)
-            fuel = (self.preTurbStates.h[0] - self.addedFuelInitialEnthalpy - self.externalFuelCompressionWork) * self.addedFuelMassFrac
+            fuel = (self.preTurbStates.h[0] - self.addedFuelInitialEnthalpy) * self.addedFuelMassFrac - self.externalFuelCompressionWork
             air = (self.preTurbStates.h[0] - self.heatingStates.h[0]) * (1 - self.addedFuelMassFrac)
             return fuel + air
 
@@ -1180,6 +1182,9 @@ class Cycle: # should be valid for both rankine and brayton
         except:
             #print("ERROR calculating net work")
             return 0
+
+    def error_energy(self):
+        return self.w_in() + self.q_in() - self.w_out() - self.q_out()
 
     def efficiency(self):
         try:
@@ -1259,6 +1264,8 @@ class Cycle: # should be valid for both rankine and brayton
             print("Intercooler", i+1, "heat:", intercools[i])
         print("Return heat:", self.return_heat())
         print("Total q_out:", self.q_out())
+        print("Recycled heat:", self.recycledHeat)
+        print("Total external q_out:", self.q_out() - self.recycledHeat)
         print()
         comps = self.compressor_works()
         for i in range(0, len(comps)):
@@ -1272,6 +1279,7 @@ class Cycle: # should be valid for both rankine and brayton
         print("Total w_out:", self.w_out())
         print()
         print("Net work:", self.w_net())
+        print("Disappeared energy:", self.error_energy())
         print("Efficiency:", self.efficiency())
         print("2nd Law Efficiency:", self.efficiency_2nd_law())
         if self.addedFuelMassFrac != 0:
@@ -1313,8 +1321,8 @@ class Cycle: # should be valid for both rankine and brayton
             print("T =", allPoints.T[i], "K")
             print("P =", allPoints.P[i], "Pa")
             print("v =", allPoints.v[i], "m^3/kg")
-            print("h =", allPoints.h[i], "kJ/kg")
-            print("s =", allPoints.s[i], "kJ/kgK")
+            print("h =", allPoints.h[i], "J/kg")
+            print("s =", allPoints.s[i], "J/kgK")
             if allPoints.X[i] != -1:
                 print("X =", allPoints.X[i])
             else:
@@ -1644,6 +1652,9 @@ class CombinedBraytonRankineCycle:
     def back_work(self):
         return self.w_in() / self.w_out()
 
+    def error_energy(self):
+        return self.external_q_in() + self.w_in() - self.external_q_out() - self.w_out()
+
     def efficiency(self):
         return self.w_net() / (self.q_in() - self.brayton.recycledHeat * self.braytonFlowRate - self.rankine.recycledHeat)
 
@@ -1945,6 +1956,7 @@ class CombinedBraytonRankineCycle:
         print()
         print("Net Work:", self.w_net())
         print("Back-Work Ratio:", self.back_work())
+        print("Disappeared energy:", self.error_energy())
         print("Efficiency:", self.efficiency())
         print("2nd Law Efficiency:", self.efficiency_2nd_law())
         print("Fuel Efficiency:", self.fuel_efficiency())
@@ -1967,32 +1979,6 @@ class CombinedBraytonRankineCycle:
 
 
 # Combined cycle optimization:
-
-
-# doesn't work, can't optimize brayton with constant regeneration
-def graph_combined_fuel_efficiency_vs_regenerator_heat(parentSystem, maxHeat, fuel, fuelCompressorEfficiency, maxFuelFrac, numPoints=10):
-    heats = []
-    efficiencies = []
-    tasks = []
-    for i in range(0, numPoints):
-        q = i * maxHeat / (numPoints-1)
-        system = parentSystem.copy()
-        
-        system.brayton.add_regeneration_blind(q)
-        frac = optimize_fuel_mass_frac(system.brayton, fuel, fuelCompressorEfficiency, maxFuelFrac)
-        system.brayton.inject_fuel_after_compressor(fuel, frac, fuelCompressorEfficiency)
-        system.brayton.combust()
-        system.adjust_brayton_flow_rate(10)
-        
-        heats.append(q)
-        efficiencies.append(system.fuel_efficiency())
-        print(i)
-    
-    plt.figure()
-    plt.xlabel("Regenerated Heat - $kJ kg^{-1}$")
-    plt.ylabel("Fuel Efficiency ($\\dot{w}_{net} / \\dot{m}_{fuel}$)")
-    plt.scatter(heats, efficiencies)
-    plt.show(block=False)
 
 
 def graph_combined_fuel_efficiency_vs_rankine_temperature(parentSystem, exchangerDeltaT, turbineExitQualities, feedwaterArgs=None, numPoints=10, T1=None, T2=None):
@@ -2297,6 +2283,8 @@ def optimize_intercooler_pressure(parentCycle, compressorIndex, fuel, fuelCompre
 
 
 def optimize_brayton_pressure_for_turbine_temp(parentCycle, fuel, fuelCompressorEfficiency, maxFuelFrac, regeneratorDeltaT=None, showGraph=False):
+    # takes 12 hours to run :(
+    
     if showGraph:
         plt.figure()
         plt.xlabel("iteration")
