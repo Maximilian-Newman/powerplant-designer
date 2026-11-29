@@ -1279,7 +1279,6 @@ class Cycle: # should be valid for both rankine and brayton
         print("Total w_out:", self.w_out())
         print()
         print("Net work:", self.w_net())
-        print("Disappeared energy:", self.error_energy())
         print("Efficiency:", self.efficiency())
         print("2nd Law Efficiency:", self.efficiency_2nd_law())
         if self.addedFuelMassFrac != 0:
@@ -1294,6 +1293,9 @@ class Cycle: # should be valid for both rankine and brayton
         if self.efficiency_2nd_law() > 1:
             print()
             print("WARNING: somehow beat Carnot efficiency")
+        if abs(self.error_energy()) > 0.00001:
+            print()
+            print("WARNING: 1st law violated - disappeared energy =", self.error_energy())
         print()
         print("---------------------------------------------------------------")
         print()
@@ -1957,10 +1959,12 @@ class CombinedBraytonRankineCycle:
         print()
         print("Net Work:", self.w_net())
         print("Back-Work Ratio:", self.back_work())
-        print("Disappeared energy:", self.error_energy())
         print("Efficiency:", self.efficiency())
         print("2nd Law Efficiency:", self.efficiency_2nd_law())
         print("Fuel Efficiency:", self.fuel_efficiency())
+        if abs(self.error_energy()) > 0.00001:
+            print()
+            print("WARNING: 1st law violated - disappeared energy =", self.error_energy())
         print()
         print("---------------------------------------------------------------")
         print()
@@ -2039,15 +2043,18 @@ def rankine_temp_combined_fuel_efficiency_gradient(parentSystem, rankineTemp, ex
     system2.rankine.preTurbStates.T[0] = rankineTemp + interval / 2
     system1.rankine.rankine_optimize(turbineExitQualities, feedwaterArgs=feedwaterArgs, skipTempOpt=True)
     system2.rankine.rankine_optimize(turbineExitQualities, feedwaterArgs=feedwaterArgs, skipTempOpt=True)
-    return (system2.fuel_efficiency() - system1.fuel_efficiency()) / 2
+    system1.adjust_brayton_flow_rate(exchangerDeltaT)
+    system2.adjust_brayton_flow_rate(exchangerDeltaT)
+    return (system2.fuel_efficiency() - system1.fuel_efficiency()) / interval
 
 def combined_optimize_rankine_temp(parentSystem, T1, T2, exchangerDeltaT, turbineExitQualities, feedwaterArgs=None, showGraph=False):
     # must give small range after already finding the general location on a graph
+    # actually basically useless, too many local maximums everywhere, its much safer to use the graphing function and manually finding the maximum
     if showGraph:
         plt.figure()
         plt.xlabel("iteration")
-        plt.ylabel("Rankine Post-Boiler Temperature - $K$$")
-        plt.title("Regenerator Convergence")
+        plt.ylabel("Rankine Post-Boiler Temperature - K")
+        plt.title("Combined Cycle Rankine Temperature Comvergence")
 
     tolerance = 1
     i = 0
