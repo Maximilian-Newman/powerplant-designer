@@ -1812,9 +1812,10 @@ class CombinedBraytonRankineCycle:
             self.transferredHeat += part[2]
         self.braytonFlowRate = m2
 
-
-    #def optimize_rankine_for_brayton(self, turbineExitQualities, feedwaterArgs=None):
-    #    self.rankine.rankine_optimize(self, turbineExitQualities, feedwaterArgs=feedwaterArgs, skipTempOpt=True)
+    def optimize_rankine_temp(self, T1, T2, exchangerDeltaT, turbineExitQualities, feedwaterArgs=None):
+        T = combined_optimize_rankine_temp(self, T1, T2, exchangerDeltaT, turbineExitQualities, feedwaterArgs=feedwaterArgs, showGraph=True)
+        self.rankine.preTurbStates.T[0] = T
+        self.rankine.rankine_optimize(turbineExitQualities, feedwaterArgs=feedwaterArgs, skipTempOpt=True)
 
     def ts_diagram(self, showExchangeLines=False):
         fig, (ax1, ax2) = plt.subplots(1, 2, sharey=True, gridspec_kw={'wspace': 0.05})
@@ -1963,6 +1964,27 @@ class CombinedBraytonRankineCycle:
         print()
         print("---------------------------------------------------------------")
         print()
+
+
+    def print_everything(self):
+        print("BRAYTON CYCLE:")
+        self.brayton.print_design_info()
+        self.brayton.print_all_states()
+        self.brayton.print_energy_calcs()
+        print()
+        print()
+        print("---------------------------------------------------------------")
+        print("---------------------------------------------------------------")
+        print("RANKINE CYCLE:")
+        self.rankine.print_design_info()
+        self.rankine.print_all_states()
+        self.rankine.print_energy_calcs()
+        print()
+        print()
+        print("---------------------------------------------------------------")
+        print("---------------------------------------------------------------")
+        print("COMBINED SYSTEM:")
+        self.print_energy_calcs()
         
         
         
@@ -2009,7 +2031,43 @@ def graph_combined_fuel_efficiency_vs_rankine_temperature(parentSystem, exchange
     plt.show(block=False)
 
 
+def rankine_temp_combined_fuel_efficiency_gradient(parentSystem, rankineTemp, exchangerDeltaT, turbineExitQualities, feedwaterArgs=None):
+    interval = 0.001
+    system1 = parentSystem.copy()
+    system2 = parentSystem.copy()
+    system1.rankine.preTurbStates.T[0] = rankineTemp - interval / 2
+    system2.rankine.preTurbStates.T[0] = rankineTemp + interval / 2
+    system1.rankine.rankine_optimize(turbineExitQualities, feedwaterArgs=feedwaterArgs, skipTempOpt=True)
+    system2.rankine.rankine_optimize(turbineExitQualities, feedwaterArgs=feedwaterArgs, skipTempOpt=True)
+    return (system2.fuel_efficiency() - system1.fuel_efficiency()) / 2
 
+def combined_optimize_rankine_temp(parentSystem, T1, T2, exchangerDeltaT, turbineExitQualities, feedwaterArgs=None, showGraph=False):
+    # must give small range after already finding the general location on a graph
+    if showGraph:
+        plt.figure()
+        plt.xlabel("iteration")
+        plt.ylabel("Rankine Post-Boiler Temperature - $K$$")
+        plt.title("Regenerator Convergence")
+
+    tolerance = 1
+    i = 0
+    while T2 - T1 > tolerance:
+        T = (T1 + T2) / 2
+        grad = rankine_temp_combined_fuel_efficiency_gradient(parentSystem, T, exchangerDeltaT, turbineExitQualities, feedwaterArgs=feedwaterArgs)
+        if grad > 0:
+            T1 = T
+        elif grad < 0:
+            T2 = T
+        else:
+            return T
+
+        if showGraph:
+            i += 1
+            plt.plot([i, i], [T1, T2])
+            plt.show(block=False)
+            plt.pause(0.5)
+    
+    return (T1 + T2) / 2
 
 
 
