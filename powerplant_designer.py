@@ -1,5 +1,5 @@
 import cea
-from CoolProp import CoolProp as cp # haha very funny
+from CoolProp import CoolProp as cp
 from CoolProp.Plots import PropertyPlot
 import CoolProp
 import matplotlib.pyplot as plt
@@ -1433,6 +1433,23 @@ class Cycle: # should be valid for both rankine and brayton
         ax.plot(intermediates.s, intermediates.T, marker=".", label=label)
         for i in range(1, len(feedwaterStates.s)):
             ax.text(feedwaterStates.s[i], feedwaterStates.T[i], str(i-1 + len(self.combined_states().T)), fontsize=20)
+    
+    def closed_feedwater_ph(self, ax, label=""):
+        if label == "":
+            label = "Closed Feedwater Heater"
+        else:
+            label += " - Closed Feedwater Heater"
+            
+        feedwaterStates = self.get_closed_feedwater_states()
+        feedwaterStates.solve_points()
+        intermediates = SetOfStates(3, feedwaterStates.fluid[0])
+        intermediates.extend(get_intermediate_points(feedwaterStates, 0, feedwaterStates, 1, ["P", "s"]))
+        intermediates.extend(get_intermediate_points(feedwaterStates, 1, feedwaterStates, 2, ["h", "P"], numPoints=5))
+
+        ax.scatter(feedwaterStates.h, feedwaterStates.P, marker="o", s=STATE_POINT_SIZE)
+        ax.plot(intermediates.h, intermediates.P, marker=".", label=label)
+        for i in range(1, len(feedwaterStates.s)):
+            ax.text(feedwaterStates.h[i], feedwaterStates.P[i], str(i-1 + len(self.combined_states().T)), fontsize=20)
         
 
     
@@ -1500,6 +1517,70 @@ class Cycle: # should be valid for both rankine and brayton
         plt.show(block=False)
         return ax
     
+    def ph_diagram(self, ax=None, label=None, isRankine=False):
+        allPoints = self.combined_states()
+        allPoints.make_consistent(True)
+        
+        if ax is None:
+            ax = plt.figure().add_subplot()
+            ax.set_xlabel("Specific Enthalpy - $J kg^{-1}$")
+            ax.set_ylabel("Pressure - $Pa$")
+
+        x = []
+        y = []
+        stateLabels = []
+        for i in range(0, len(allPoints.T)):
+            x.append(allPoints.h[i])
+            y.append(allPoints.P[i])
+            stateLabels.append(str(i))
+
+        ax.scatter(x, y, label=label, marker="o", s=STATE_POINT_SIZE)
+
+        for i in range(0, len(x)):
+            ax.text(x[i], y[i], stateLabels[i], fontsize=20)
+
+        
+        
+        if self.intermediates == None:
+            self.update_intermediates()
+
+        x = self.intermediates.h
+        y = self.intermediates.P
+        
+        ax.plot(x, y, marker=".")
+
+        if isRankine:
+            original_xlim = ax.get_xlim()
+            original_ylim = ax.get_ylim()
+            original_xlabel = ax.get_xlabel()
+            original_ylabel = ax.get_ylabel()
+            propertyPlot = PropertyPlot(self.postCompStates.fluid[0].to_coolprop(), 'PH', axis=ax, unit_system='SI')
+            propertyPlot.calc_isolines(CoolProp.iQ, num=2)
+            plt.close(propertyPlot.figure)
+            propertyPlot.draw()
+            ax.set_xlim(original_xlim)
+            ax.set_ylim(original_ylim)
+            ax.set_xlabel(original_xlabel)
+            ax.set_ylabel(original_ylabel)
+            ax.autoscale(True)
+
+        if self.fuelIntermediates != None:
+            if label == None:
+                label = "fuel compression"
+            else:
+                label += " - fuel compression"
+            ax.plot(self.fuelIntermediates.h, self.fuelIntermediates.P, marker=".", label=label)
+
+        if self.closedFeedwaterTurbineIndex != None:
+            if label == None:
+                label = ""
+            self.closed_feedwater_ph(ax, label)
+        
+        if label != None:
+            ax.legend()
+        plt.show(block=False)
+        return ax
+    
     def pv_diagram(self, ax=None, label=None):
         allPoints = self.combined_states()
         allPoints.make_consistent(True)
@@ -1552,8 +1633,8 @@ class Cycle: # should be valid for both rankine and brayton
             axs = fig.subplots(1, 4, gridspec_kw={'wspace': 0})
             self.preCompStates.fluid[0].pie_chart("Inlet", ax=axs[0])
             self.heatingStates.fluid[1].pie_chart("Pre-Combustion", temp=self.heatingStates.T[1], ax=axs[1])
-            self.preTurbStates.fluid[0].pie_chart("Post-Combustion CEA Result", temp=self.heatingStates.T[0], ax=axs[2])
-            self.preTurbStates.fluid[0].filter_for_coolprop().pie_chart("Post-Combustion used by CoolProp", temp=self.heatingStates.T[0], ax=axs[3])
+            self.preTurbStates.fluid[0].pie_chart("Post-Combustion CEA Result", temp=self.preTurbStates.T[0], ax=axs[2])
+            self.preTurbStates.fluid[0].filter_for_coolprop().pie_chart("Post-Combustion used by CoolProp", temp=self.preTurbStates.T[0], ax=axs[3])
             
 
         else:
@@ -2836,3 +2917,4 @@ def init():
     import warnings
     warnings.filterwarnings("ignore", message=".*Please use \"calc_sat_range\".*")
     warnings.filterwarnings("ignore", message=".*Detected an incomplete phase envelope, fixing it numerically.*")
+    warnings.filterwarnings("ignore", message=".*Attempt to set non-positive ylim on a log-scaled axis will be ignored.*")
