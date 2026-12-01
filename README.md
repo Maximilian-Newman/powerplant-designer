@@ -1,5 +1,5 @@
 # Power Plant Designer
-Power Plant Designer is a python library which allows you to analyze and optimize Brayton, Rankine, and combined -Brayton-Rankine cycles to maximize efficiency.
+Power Plant Designer is a python library which allows you to analyze and optimize Brayton, Rankine, and combined Brayton-Rankine cycles to maximize efficiency.
 
 ## Supported features
 - Intercoolers
