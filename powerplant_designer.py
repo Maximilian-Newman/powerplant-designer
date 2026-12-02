@@ -1,3 +1,29 @@
+"""
+MIT License
+
+Copyright (c) 2026 Maximilian Newman Loussouarn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+
+
+
 import cea
 from CoolProp import CoolProp as cp
 from CoolProp.Plots import PropertyPlot
@@ -1210,7 +1236,6 @@ class Cycle: # should be valid for both rankine and brayton
 
     def print_design_info(self):
         print()
-        print("---------------------------------------------------------------")
         print()
         print("Lowest pressure:", self.preCompStates.P[0], "Pa")
         print()
@@ -1239,19 +1264,22 @@ class Cycle: # should be valid for both rankine and brayton
             print()
             print("Injected fuel mass fraction:", self.addedFuelMassFrac)
         print()
-        print("---------------------------------------------------------------")
         print()
         
 
     def print_energy_calcs(self):
         print()
-        print("---------------------------------------------------------------")
         print()
         print("Energy Calculations:")
-        print("All units in J/kg noramalized using total mass of air+fuel")
+        if self.addedFuelMassFrac != 0:
+            print("All units in J/kg noramalized using total mass of air+fuel")
+        else:
+            print("All units in J/kg")
         print()
-        print("Heat exchanger heat:", self.heat_exchanger_heat())
-        print("Combustion heat:", self.combustion_heat())
+        if self.heat_exchanger_heat() != 0:
+            print("Heat exchanger heat:", self.heat_exchanger_heat())
+        if self.combustion_heat() != 0:
+            print("Combustion heat:", self.combustion_heat())
         reheats = self.reheater_heats()
         for i in range(0, len(reheats)):
             print("Reheater", i+1, "heat:", reheats[i])
@@ -1297,7 +1325,6 @@ class Cycle: # should be valid for both rankine and brayton
             print()
             print("WARNING: 1st law violated - disappeared energy =", self.error_energy())
         print()
-        print("---------------------------------------------------------------")
         print()
 
 
@@ -1313,9 +1340,9 @@ class Cycle: # should be valid for both rankine and brayton
             allPoints.extend(feedwaterPoints)
         
         print()
-        print("---------------------------------------------------------------")
         print()
         print("All cycle states:")
+        print("Normalized using local mass flow rate")
         print()
         for i in range(0, len(allPoints.T)):
             print()
@@ -1332,8 +1359,14 @@ class Cycle: # should be valid for both rankine and brayton
             print("fluid =", allPoints.fluid[i].to_save_str())
         
         print()
-        print("---------------------------------------------------------------")
         print()
+
+    def print_everything(self):
+        self.print_design_info()
+        print("---------------------------------------------------------------")
+        self.print_all_states()
+        print("---------------------------------------------------------------")
+        self.print_energy_calcs()
 
 
 
@@ -1453,7 +1486,7 @@ class Cycle: # should be valid for both rankine and brayton
         
 
     
-    def ts_diagram(self, ax=None, label=None, isRankine=False):
+    def ts_diagram(self, ax=None, label=None, isRankine=False, title=None):
         allPoints = self.combined_states()
         allPoints.make_consistent(True)
         
@@ -1461,6 +1494,9 @@ class Cycle: # should be valid for both rankine and brayton
             ax = plt.figure().add_subplot()
             ax.set_xlabel("Specific Entropy - $J kg^{-1} K^{-1}$")
             ax.set_ylabel("Temperature - $K$")
+        
+        if title != None:
+            ax.set_title(title)
 
         x = []
         y = []
@@ -1517,7 +1553,7 @@ class Cycle: # should be valid for both rankine and brayton
         plt.show(block=False)
         return ax
     
-    def ph_diagram(self, ax=None, label=None, isRankine=False):
+    def ph_diagram(self, ax=None, label=None, isRankine=False, title=None):
         allPoints = self.combined_states()
         allPoints.make_consistent(True)
         
@@ -1525,6 +1561,9 @@ class Cycle: # should be valid for both rankine and brayton
             ax = plt.figure().add_subplot()
             ax.set_xlabel("Specific Enthalpy - $J kg^{-1}$")
             ax.set_ylabel("Pressure - $Pa$")
+        
+        if title != None:
+            ax.set_title(title)
 
         x = []
         y = []
@@ -1581,7 +1620,7 @@ class Cycle: # should be valid for both rankine and brayton
         plt.show(block=False)
         return ax
     
-    def pv_diagram(self, ax=None, label=None):
+    def pv_diagram(self, ax=None, label=None, title=None):
         allPoints = self.combined_states()
         allPoints.make_consistent(True)
         
@@ -1589,6 +1628,9 @@ class Cycle: # should be valid for both rankine and brayton
             ax = plt.figure().add_subplot()
             ax.set_xlabel("Specific Volume - $m^3 kg^{-1}$")
             ax.set_ylabel("Pressure - $Pa$")
+
+        if title != None:
+            ax.set_title(title)
 
         x = []
         y = []
@@ -1994,7 +2036,6 @@ class CombinedBraytonRankineCycle:
         
     def print_energy_calcs(self):
         print()
-        print("---------------------------------------------------------------")
         print()
         print("Energy Calculations:")
         print("All units in J/kg noramalized using the mass of the rankine cycle")
@@ -2047,28 +2088,27 @@ class CombinedBraytonRankineCycle:
             print()
             print("WARNING: 1st law violated - disappeared energy =", self.error_energy())
         print()
-        print("---------------------------------------------------------------")
         print()
 
 
     def print_everything(self):
-        print("BRAYTON CYCLE:")
-        self.brayton.print_design_info()
-        self.brayton.print_all_states()
-        self.brayton.print_energy_calcs()
         print()
         print()
         print("---------------------------------------------------------------")
+        print("BRAYTON CYCLE:")
+        print("---------------------------------------------------------------")
+        self.brayton.print_everything()
+        print()
+        print()
         print("---------------------------------------------------------------")
         print("RANKINE CYCLE:")
-        self.rankine.print_design_info()
-        self.rankine.print_all_states()
-        self.rankine.print_energy_calcs()
+        print("---------------------------------------------------------------")
+        self.rankine.print_everything()
         print()
         print()
         print("---------------------------------------------------------------")
+        print("COMBINED SYSTEM PROPERTIES:")
         print("---------------------------------------------------------------")
-        print("COMBINED SYSTEM:")
         self.print_energy_calcs()
         
         
