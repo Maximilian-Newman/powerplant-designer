@@ -8,6 +8,7 @@ Power Plant Designer is a python library which allows you to analyze and optimiz
 - Regeneration (Brayton)
 - 1 Closed Feedwater Heater (Rankine)
 - True Combustion Analysis (Brayton, and not in reheat stages)
+- Automatic optimization to maximize efficiency
 
 ## Usage
 
