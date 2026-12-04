@@ -158,7 +158,7 @@ class Mixture:
                         conflicts = True
                 
                 if not conflicts:
-                    filtered.data.append(part)
+                    filtered.data.append(part.copy())
                     mix += cpName + "[" + str(part[1]) + "]" + "&"
 
         filtered.normalize()
@@ -2214,16 +2214,34 @@ def combined_optimize_rankine_temp(parentSystem, T1, T2, exchangerDeltaT, turbin
 # Brayton optimization:
 
 
-def graph_efficiency_vs_fuel_mass_frac(parentCycle, fuel, fuelCompressorEfficiency, minFrac, maxFrac, numPoints):
+def get_efficiencies_at_fuel_mass_frac(parentCycle, fuel, fuelCompressorEfficiency, frac, regeneratorDeltaT):
+    cycle = copy.deepcopy(parentCycle)
+    if regeneratorDeltaT != None:
+        cycle.add_regeneration_blind(optimize_regenerator_energy(parentCycle, regeneratorDeltaT, fuel, fuelCompressorEfficiency, frac))
+    cycle.inject_fuel_after_compressor(Mixture([["CH4", 1]]), frac, fuelCompressorEfficiency)
+    cycle.combust()
+    return [cycle.efficiency(), cycle.fuel_efficiency()]
+
+def graph_efficiency_vs_fuel_mass_frac(parentCycle, fuel, fuelCompressorEfficiency, minFrac, maxFrac, regeneratorDeltaT=None, numPoints=12):
     fracs = []
     efficiencies = []
+    tasks = []
     for i in range(0, numPoints):
         frac = minFrac + (maxFrac - minFrac) * i / (numPoints-1)
-        cycle = copy.deepcopy(parentCycle)
-        cycle.inject_fuel_after_compressor(Mixture([["CH4", 1]]), frac, fuelCompressorEfficiency)
-        cycle.combust()
-        efficiencies.append(cycle.efficiency())
+        tasks.append([parentCycle, fuel, fuelCompressorEfficiency, frac, regeneratorDeltaT])
+        #cycle = copy.deepcopy(parentCycle)
+        #if regeneratorDeltaT != None:
+        #    cycle.add_regeneration_blind(optimize_regenerator_energy(parentCycle, regeneratorDeltaT, fuel, fuelCompressorEfficiency, frac))
+        #cycle.inject_fuel_after_compressor(Mixture([["CH4", 1]]), frac, fuelCompressorEfficiency)
+        #cycle.combust()
+        #efficiencies.append(cycle.efficiency())
         fracs.append(frac)
+
+    with multiprocessing.Pool(processes=3) as pool:
+        efficiencies = pool.starmap(get_efficiencies_at_fuel_mass_frac, tasks)
+
+    for i in range(0, len(efficiencies)):
+        efficiencies[i] = efficiencies[i][0]
     
     plt.figure()
     plt.xlabel("Fuel Mass fraction")
@@ -2231,16 +2249,26 @@ def graph_efficiency_vs_fuel_mass_frac(parentCycle, fuel, fuelCompressorEfficien
     plt.scatter(fracs, efficiencies)
     plt.show(block=False)
 
-def graph_fuel_efficiency_vs_fuel_mass_frac(parentCycle, fuel, fuelCompressorEfficiency, minFrac, maxFrac, numPoints):
+def graph_fuel_efficiency_vs_fuel_mass_frac(parentCycle, fuel, fuelCompressorEfficiency, minFrac, maxFrac, regeneratorDeltaT=None, numPoints=10):
     fracs = []
     efficiencies = []
+    tasks = []
     for i in range(0, numPoints):
         frac = minFrac + (maxFrac - minFrac) * i / (numPoints-1)
-        cycle = copy.deepcopy(parentCycle)
-        cycle.inject_fuel_after_compressor(Mixture([["CH4", 1]]), frac, fuelCompressorEfficiency)
-        cycle.combust()
-        efficiencies.append(cycle.fuel_efficiency())
+        tasks.append([parentCycle, fuel, fuelCompressorEfficiency, frac, regeneratorDeltaT])
+        #cycle = copy.deepcopy(parentCycle)
+        #if regeneratorDeltaT != None:
+        #    cycle.add_regeneration_blind(optimize_regenerator_energy(parentCycle, regeneratorDeltaT, fuel, fuelCompressorEfficiency, frac))
+        #cycle.inject_fuel_after_compressor(Mixture([["CH4", 1]]), frac, fuelCompressorEfficiency)
+        #cycle.combust()
+        #efficiencies.append(cycle.fuel_efficiency())
         fracs.append(frac)
+
+    with multiprocessing.Pool(processes=3) as pool:
+        efficiencies = pool.starmap(get_efficiencies_at_fuel_mass_frac, tasks)
+
+    for i in range(0, len(efficiencies)):
+        efficiencies[i] = efficiencies[i][1]
     
     plt.figure()
     plt.xlabel("Fuel Mass fraction")
